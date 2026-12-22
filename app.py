@@ -24,6 +24,10 @@ st.markdown("---")
 
 # --- GESTIÓN DE CORRELATIVO PERSISTENTE ---
 ARCHIVO_CONTADOR = "contador.txt"
+CORRELATIVO_INICIAL = 650
+
+def formatear_nro_cotizacion(nro: int) -> str:
+    return f"0001-{int(nro):05d}"
 
 def obtener_correlativo_actual():
     if os.path.exists(ARCHIVO_CONTADOR):
@@ -31,31 +35,34 @@ def obtener_correlativo_actual():
             with open(ARCHIVO_CONTADOR, "r") as f:
                 val = int(f.read().strip())
         except:
-            val = 5960
+            val = CORRELATIVO_INICIAL
     else:
-        val = 5960
+        val = CORRELATIVO_INICIAL
     return val
+
+def guardar_correlativo(nuevo: int):
+    try:
+        with open(ARCHIVO_CONTADOR, "w") as f:
+            f.write(str(int(nuevo)))
+    except:
+        pass
 
 def incrementar_y_guardar_correlativo():
     actual = obtener_correlativo_actual()
     nuevo = actual + 1
-    try:
-        with open(ARCHIVO_CONTADOR, "w") as f:
-            f.write(str(nuevo))
-    except:
-        pass
+    guardar_correlativo(nuevo)
     return nuevo
 
 if 'nro_secuencial' not in st.session_state:
     st.session_state.nro_secuencial = obtener_correlativo_actual()
 
-# Inicializar Session States de Clientes si no existen
+# Inicializar Session States de Clientes en blanco
 if 'ruc_input' not in st.session_state:
-    st.session_state.ruc_input = "20607260525"
+    st.session_state.ruc_input = ""
 if 'cliente_input' not in st.session_state:
-    st.session_state.cliente_input = "ALIADOS ESTRATEGICOS DEL NORTE E.I.R.L."
+    st.session_state.cliente_input = ""
 if 'direccion_input' not in st.session_state:
-    st.session_state.direccion_input = "CALLE TACNA Nº 769 - OTUZCO - LA LIBERTAD"
+    st.session_state.direccion_input = ""
 
 # --- FUNCIÓN PARA CONVERTIR NÚMEROS A LETRAS ---
 def numero_a_letras(monto):
@@ -138,17 +145,34 @@ st.markdown("---")
 col1, col2, col3 = st.columns(3)
 
 with col1:
-    nro_cotizacion_actual = f"000-{st.session_state.nro_secuencial}"
+    nro_cotizacion_actual = formatear_nro_cotizacion(st.session_state.nro_secuencial)
     st.text_input("N° de Cotización (Correlativo Automático)", value=nro_cotizacion_actual, disabled=True)
-    
-    ruc = st.text_input("RUC del Cliente", value=st.session_state.ruc_input, key="ruc_input")
+
+    col_n_input, col_n_btn = st.columns([2, 1])
+    with col_n_input:
+        nuevo_nro_manual = st.number_input(
+            "Cambiar correlativo (número)",
+            min_value=1,
+            max_value=99999,
+            step=1,
+            value=int(st.session_state.nro_secuencial),
+            key="correlativo_manual_input"
+        )
+    with col_n_btn:
+        st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+        if st.button("Aplicar N°"):
+            st.session_state.nro_secuencial = int(nuevo_nro_manual)
+            guardar_correlativo(int(nuevo_nro_manual))
+            st.rerun()
+
+    ruc = st.text_input("RUC del Cliente", key="ruc_input", placeholder="Ingrese RUC")
 
 with col2:
     fecha = st.date_input("Fecha", datetime.today())
-    direccion = st.text_input("Dirección (Fiscal / SUNAT)", value=st.session_state.direccion_input, key="direccion_input")
+    direccion = st.text_input("Dirección (Fiscal / SUNAT)", key="direccion_input", placeholder="Ingrese dirección fiscal")
 
 with col3:
-    cliente = st.text_input("Cliente (Razón Social)", value=st.session_state.cliente_input, key="cliente_input")
+    cliente = st.text_input("Cliente (Razón Social)", key="cliente_input", placeholder="Ingrese razón social")
     codigo_ref = st.text_input("Código Interno / Ref", "002022-0007-0045")
 
 st.markdown("---")
@@ -265,7 +289,6 @@ def generar_pdf(nro_cotiz_str):
     estilo_td_center = ParagraphStyle('TDC', parent=styles['Normal'], fontSize=8, leading=10, alignment=1)
     estilo_td_right = ParagraphStyle('TDR', parent=styles['Normal'], fontSize=8, leading=10, alignment=2)
     
-    # Encabezado Empresa dentro del cuerpo
     elements.append(Paragraph("<b>BRUSELAS GROUP EIRL</b>", ParagraphStyle('EmpresaGigante', fontSize=32, leading=36, textColor=COLOR_PRINCIPAL, fontName="Helvetica-Bold")))
     elements.append(Spacer(1, 4))
     elements.append(Paragraph("CAL. FRANCISCO VIDAL DE LAOS NRO. 686 URB. LA VIÑA LIMA - LIMA - SAN LUIS", estilo_normal))
@@ -365,7 +388,6 @@ def generar_pdf(nro_cotiz_str):
         canvas.setFillColor(COLOR_FONDO_SUAVE)
         canvas.rect(0, 0, 612, 792, fill=1, stroke=0)
         
-        # Encabezado superior
         canvas.setFillColor(COLOR_PRINCIPAL)
         canvas.rect(0, 721, 612, 71, fill=1, stroke=0)
         canvas.setFillColor(COLOR_SECUNDARIO)
@@ -381,7 +403,6 @@ def generar_pdf(nro_cotiz_str):
         redes_texto = "■ f: /BruselasGroup   |   ■ WA: +51 917 386 419   |   ■ IG: @BruselasGroup   |   ■ TK: @BruselasEIRL"
         canvas.drawRightString(612 - 30, 755, redes_texto)
         
-        # Pie de página
         canvas.setFillColor(COLOR_SECUNDARIO)
         canvas.rect(0, 35, 612, 3, fill=1, stroke=0)
         canvas.setFillColor(COLOR_PRINCIPAL)
@@ -510,13 +531,13 @@ def generar_pdf(nro_cotiz_str):
 
 st.markdown("---")
 
-nro_cotizacion_actual = f"000-{st.session_state.nro_secuencial}"
+nro_cotizacion_actual = formatear_nro_cotizacion(st.session_state.nro_secuencial)
 
 col_b1, col_b2 = st.columns(2)
 
 with col_b1:
     pdf_file = generar_pdf(nro_cotizacion_actual)
-    nombre_archivo_pdf = f"Cotizacion_{st.session_state.nro_secuencial}.pdf"
+    nombre_archivo_pdf = f"Cotizacion_{nro_cotizacion_actual}.pdf"
     
     clicked = st.download_button(
         label="📥 Descargar Cotización en PDF",
