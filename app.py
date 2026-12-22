@@ -9,6 +9,13 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 import streamlit as st
 from PIL import Image as PILImage
 
+# --- PALETA "BAJO EL MAR" ---
+COLOR_PRINCIPAL = colors.HexColor("#0097A7")   # Turquesa oscuro / teal
+COLOR_SECUNDARIO = colors.HexColor("#18C4DC")  # Cian brillante / turquesa claro
+COLOR_OSCURO_TEXTO = colors.HexColor("#005A66")
+COLOR_FONDO_SUAVE = colors.HexColor("#EEF8FA")
+HEX_BOTON_SUNAT = "#0097A7"
+
 # Configuración de la página de Streamlit
 st.set_page_config(page_title="Generador de Cotizaciones - Bruselas", layout="wide")
 
@@ -115,9 +122,9 @@ st.markdown("##### 🔍 Asistente de Consulta RUC (SUNAT)")
 col_s1, col_s2 = st.columns([2, 3])
 with col_s1:
     st.markdown(
-        """
+        f"""
         <a href="https://e-consultaruc.sunat.gob.pe/cl-ti-itmrconsruc/jcrS00Alias" target="_blank" 
-           style="display: inline-block; background-color: #003366; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; text-align: center;">
+           style="display: inline-block; background-color: {HEX_BOTON_SUNAT}; color: white; padding: 8px 16px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: bold; text-align: center;">
            🌐 Abrir Portal Oficial SUNAT
         </a>
         """,
@@ -243,7 +250,6 @@ def generar_pdf(nro_cotiz_str):
     styles = getSampleStyleSheet()
     estilo_normal = ParagraphStyle('NormalCustom', parent=styles['Normal'], fontSize=9, leading=11)
     
-    # Texto centrado y en blanco para la cabecera superior derecha
     estilo_blanco_centrado = ParagraphStyle(
         'BlancoCentrado', 
         parent=styles['Normal'], 
@@ -251,7 +257,7 @@ def generar_pdf(nro_cotiz_str):
         leading=14, 
         fontName="Helvetica-Bold", 
         textColor=colors.white,
-        alignment=1  # Alineado al centro
+        alignment=1
     )
     
     estilo_th = ParagraphStyle('TH', parent=styles['Normal'], fontSize=8, leading=10, fontName="Helvetica-Bold", textColor=colors.white, alignment=1)
@@ -260,7 +266,7 @@ def generar_pdf(nro_cotiz_str):
     estilo_td_right = ParagraphStyle('TDR', parent=styles['Normal'], fontSize=8, leading=10, alignment=2)
     
     # Encabezado Empresa dentro del cuerpo
-    elements.append(Paragraph("<b>BRUSELAS GROUP EIRL</b>", ParagraphStyle('EmpresaGigante', fontSize=32, leading=36, textColor=colors.HexColor("#003366"), fontName="Helvetica-Bold")))
+    elements.append(Paragraph("<b>BRUSELAS GROUP EIRL</b>", ParagraphStyle('EmpresaGigante', fontSize=32, leading=36, textColor=COLOR_PRINCIPAL, fontName="Helvetica-Bold")))
     elements.append(Spacer(1, 4))
     elements.append(Paragraph("CAL. FRANCISCO VIDAL DE LAOS NRO. 686 URB. LA VIÑA LIMA - LIMA - SAN LUIS", estilo_normal))
     elements.append(Paragraph("RUC: 20611576456 | ventasschag@gmail.com | (051) 6514075 / +51 917 386 419", estilo_normal))
@@ -276,13 +282,14 @@ def generar_pdf(nro_cotiz_str):
     t_info = Table(info_data, colWidths=[382, 170])
     t_info.setStyle(TableStyle([
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BACKGROUND', (1,0), (1,1), colors.HexColor("#003366")),
+        ('BACKGROUND', (1,0), (1,0), COLOR_SECUNDARIO),
+        ('BACKGROUND', (1,1), (1,1), COLOR_PRINCIPAL),
         ('TOPPADDING', (1,0), (1,1), 5),
         ('BOTTOMPADDING', (1,0), (1,1), 5),
         ('LEFTPADDING', (1,0), (1,1), 8),
         ('LEFTPADDING', (0,0), (-1,-1), 0),
         ('RIGHTPADDING', (0,0), (-1,-1), 0),
-        ('ROUNDEDCORNERS', [8, 8, 8, 8]),  # Esquinas redondeadas aplicadas al cuadro azul
+        ('ROUNDEDCORNERS', [8, 8, 8, 8]),
     ]))
     elements.append(t_info)
     elements.append(Spacer(1, 15))
@@ -315,7 +322,7 @@ def generar_pdf(nro_cotiz_str):
     
     t_prod = Table(prod_data, colWidths=col_widths)
     t_prod.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor("#003366")),
+        ('BACKGROUND', (0,0), (-1,0), COLOR_PRINCIPAL),
         ('GRID', (0,0), (-1,-1), 0.5, colors.black),
         ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
         ('TOPPADDING', (0,0), (-1,-1), 4),
@@ -336,7 +343,6 @@ def generar_pdf(nro_cotiz_str):
         except:
             pass
 
-    # Procesar sello transparente
     sello_path_proc = None
     if os.path.exists("sello.png"):
         try:
@@ -356,12 +362,14 @@ def generar_pdf(nro_cotiz_str):
 
     def dibujar_fondo_y_decoraciones(canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(colors.HexColor("#F2F6F9"))
+        canvas.setFillColor(COLOR_FONDO_SUAVE)
         canvas.rect(0, 0, 612, 792, fill=1, stroke=0)
         
         # Encabezado superior
-        canvas.setFillColor(colors.HexColor("#003366"))
+        canvas.setFillColor(COLOR_PRINCIPAL)
         canvas.rect(0, 721, 612, 71, fill=1, stroke=0)
+        canvas.setFillColor(COLOR_SECUNDARIO)
+        canvas.rect(0, 717, 612, 4, fill=1, stroke=0)
         
         canvas.setFillColor(colors.white)
         canvas.setFont("Helvetica-Bold", 10)
@@ -374,7 +382,9 @@ def generar_pdf(nro_cotiz_str):
         canvas.drawRightString(612 - 30, 755, redes_texto)
         
         # Pie de página
-        canvas.setFillColor(colors.HexColor("#003366"))
+        canvas.setFillColor(COLOR_SECUNDARIO)
+        canvas.rect(0, 35, 612, 3, fill=1, stroke=0)
+        canvas.setFillColor(COLOR_PRINCIPAL)
         canvas.rect(0, 0, 612, 35, fill=1, stroke=0)
         canvas.setFillColor(colors.white)
         canvas.setFont("Helvetica-Bold", 8)
@@ -395,7 +405,6 @@ def generar_pdf(nro_cotiz_str):
     def dibujar_elementos_fijos(canvas, doc):
         canvas.saveState()
         
-        # Letras en tamaño 6 y en cursiva (Helvetica-Oblique)
         estilo_c_label = ParagraphStyle('CL', fontName='Helvetica-BoldOblique', fontSize=6, leading=9)
         estilo_c_val = ParagraphStyle('CV', fontName='Helvetica-Oblique', fontSize=6, leading=9)
         
@@ -427,15 +436,15 @@ def generar_pdf(nro_cotiz_str):
         ]
         t_tot_pdf = Table(tot_rows, colWidths=[90, 132])
         t_tot_pdf.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (0,-1), colors.HexColor("#003366")),
+            ('BACKGROUND', (0,0), (0,1), COLOR_PRINCIPAL),
+            ('BACKGROUND', (0,2), (0,2), COLOR_SECUNDARIO),
             ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
             ('TOPPADDING', (0,0), (-1,-1), 3),
             ('BOTTOMPADDING', (0,0), (-1,-1), 3),
-            ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor("#003366")),
+            ('GRID', (0,0), (-1,-1), 0.5, COLOR_PRINCIPAL),
             ('ROUNDEDCORNERS', [8, 8, 8, 8]),
         ]))
         
-        # --- 1. BLOQUE SUPERIOR (CONDICIONES + TABLA DE TOTALES) ---
         master_top_row = Table([[t_cond_pdf, t_tot_pdf]], colWidths=[330, 222])
         master_top_row.setStyle(TableStyle([
             ('VALIGN', (0,0), (-1,-1), 'TOP'),
@@ -446,10 +455,9 @@ def generar_pdf(nro_cotiz_str):
         master_top_row.wrapOn(canvas, 552, 100)
         master_top_row.drawOn(canvas, 30, 160)
         
-        # --- 2. CUADRO DE LETRAS "SON:" EN LA PARTE INFERIOR ---
         t_let_pdf = Table([[Paragraph(f"<b>SON:</b> &nbsp; {monto_en_letras}", estilo_letras)]], colWidths=[552])
         t_let_pdf.setStyle(TableStyle([
-            ('BOX', (0,0), (-1,-1), 0.5, colors.HexColor("#666666")),
+            ('BOX', (0,0), (-1,-1), 0.5, COLOR_PRINCIPAL),
             ('BACKGROUND', (0,0), (-1,-1), colors.HexColor("#F9F9F9")),
             ('TOPPADDING', (0,0), (-1,-1), 5),
             ('BOTTOMPADDING', (0,0), (-1,-1), 5),
@@ -459,20 +467,17 @@ def generar_pdf(nro_cotiz_str):
         t_let_pdf.wrapOn(canvas, 552, 40)
         t_let_pdf.drawOn(canvas, 30, 48)
         
-        # --- 3. SELLO, LÍNEA FINITA Y DATOS AZULES UNIFICADOS ---
         if sello_path_proc and os.path.exists(sello_path_proc):
             try:
                 canvas.drawImage(sello_path_proc, 365, 120, width=165, height=75, mask='auto', preserveAspectRatio=True)
             except:
                 pass
                 
-        # Línea decorativa más delgada
-        canvas.setStrokeColor(colors.HexColor("#003366"))
-        canvas.setLineWidth(0.5)
+        canvas.setStrokeColor(COLOR_SECUNDARIO)
+        canvas.setLineWidth(0.7)
         canvas.line(360, 117, 552, 117)
         
-        # Datos oficiales de la empresa en azul corporativo
-        canvas.setFillColor(colors.HexColor("#003366"))
+        canvas.setFillColor(COLOR_OSCURO_TEXTO)
         canvas.setFont("Helvetica-Bold", 8)
         canvas.drawCentredString(456, 106, "BRUSELAS GROUP EIRL")
         
