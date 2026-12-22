@@ -183,12 +183,12 @@ st.subheader("2. Detalle de Productos y Precios")
 if 'productos_lista' not in st.session_state:
     st.session_state.productos_lista = [
         {
-            "Cantidad": 20,
-            "Código": "COCH4",
-            "Descripción": "REPRODUCTOR / EQUIPO TECNOLÓGICO ESPECIALIZADO",
-            "Marca": "NACIONAL",
+            "Cantidad": None,
+            "Código": "BRUC002",
+            "Descripción": "",
+            "Marca": "",
             "Plazo Entrega": "10",
-            "P.U. (Inc. IGV)": 399.90
+            "P.U. (Inc. IGV)": None
         }
     ]
 
@@ -199,14 +199,28 @@ for idx, prod in enumerate(st.session_state.productos_lista):
     st.markdown(f"**📦 Ítem N° {idx + 1}**")
     col_v1, col_v2 = st.columns(2)
     with col_v1:
-        canti = st.number_input(f"Cantidad {idx+1}", min_value=1, step=1, value=int(prod["Cantidad"]), key=f"cant_{idx}")
+        canti = st.number_input(
+            f"Cantidad {idx+1}",
+            min_value=0,
+            step=1,
+            value=prod["Cantidad"],
+            placeholder="Ingrese cantidad",
+            key=f"cant_{idx}"
+        )
         codi = st.text_input(f"Código {idx+1}", value=str(prod["Código"]), key=f"cod_{idx}")
-        marca_v = st.text_input(f"Marca {idx+1}", value=str(prod["Marca"]), key=f"mar_{idx}")
+        marca_v = st.text_input(f"Marca {idx+1}", value=str(prod["Marca"]), placeholder="Ingrese marca", key=f"mar_{idx}")
     with col_v2:
         plazo_v = st.text_input(f"Plazo Entrega {idx+1}", value=str(prod["Plazo Entrega"]), key=f"pla_{idx}")
-        pu_v = st.number_input(f"P.U. (Inc. IGV) {idx+1}", min_value=0.0, format="%.2f", value=float(prod["P.U. (Inc. IGV)"]), key=f"pu_{idx}")
+        pu_v = st.number_input(
+            f"P.U. (Inc. IGV) {idx+1}",
+            min_value=0.0,
+            format="%.2f",
+            value=prod["P.U. (Inc. IGV)"],
+            placeholder="0.00",
+            key=f"pu_{idx}"
+        )
     
-    desc_v = st.text_area(f"Descripción {idx+1}", value=str(prod["Descripción"]), key=f"desc_{idx}")
+    desc_v = st.text_area(f"Descripción {idx+1}", value=str(prod["Descripción"]), placeholder="Ingrese descripción", key=f"desc_{idx}")
     
     nuevos_productos.append({
         "Cantidad": canti,
@@ -225,12 +239,12 @@ col_add, col_rem = st.columns(2)
 with col_add:
     if st.button("➕ Agregar otro producto"):
         st.session_state.productos_lista.append({
-            "Cantidad": 1,
-            "Código": "",
+            "Cantidad": None,
+            "Código": "BRUC002",
             "Descripción": "",
-            "Marca": "NACIONAL",
+            "Marca": "",
             "Plazo Entrega": "10",
-            "P.U. (Inc. IGV)": 0.0
+            "P.U. (Inc. IGV)": None
         })
         st.rerun()
 with col_rem:
@@ -239,13 +253,16 @@ with col_rem:
             st.session_state.productos_lista.pop()
             st.rerun()
 
-df_limpio['Importe Total'] = df_limpio['Cantidad'] * df_limpio['P.U. (Inc. IGV)']
-importe_total_general = df_limpio['Importe Total'].sum()
+cant_num = df_limpio['Cantidad'].fillna(0).astype(int)
+pu_num = df_limpio['P.U. (Inc. IGV)'].fillna(0.0).astype(float)
+df_limpio['Importe Total'] = cant_num * pu_num
+importe_total_general = float(df_limpio['Importe Total'].sum())
 monto_en_letras = numero_a_letras(importe_total_general)
 
 st.markdown("#### 📊 Resumen de Importes Totales Calculados por Ítem")
 df_mostrar_resumen = df_limpio[['Cantidad', 'Código', 'Descripción', 'Marca', 'Plazo Entrega', 'P.U. (Inc. IGV)', 'Importe Total']].copy()
-df_mostrar_resumen['P.U. (Inc. IGV)'] = df_mostrar_resumen['P.U. (Inc. IGV)'].apply(lambda x: f"S/ {x:,.2f}")
+df_mostrar_resumen['Cantidad'] = df_mostrar_resumen['Cantidad'].fillna(0).astype(int)
+df_mostrar_resumen['P.U. (Inc. IGV)'] = df_mostrar_resumen['P.U. (Inc. IGV)'].fillna(0.0).apply(lambda x: f"S/ {x:,.2f}")
 df_mostrar_resumen['Importe Total'] = df_mostrar_resumen['Importe Total'].apply(lambda x: f"S/ {x:,.2f}")
 st.dataframe(df_mostrar_resumen, use_container_width=True, hide_index=True)
 
@@ -329,9 +346,9 @@ def generar_pdf(nro_cotiz_str):
     col_widths = [40, 60, 192, 55, 55, 65, 85]
     
     for idx, row in df_limpio.iterrows():
-        cant_val = int(row['Cantidad'])
-        pu_val = float(row['P.U. (Inc. IGV)'])
-        imp_val = float(row['Importe Total'])
+        cant_val = int(row['Cantidad']) if pd.notna(row['Cantidad']) else 0
+        pu_val = float(row['P.U. (Inc. IGV)']) if pd.notna(row['P.U. (Inc. IGV)']) else 0.0
+        imp_val = float(row['Importe Total']) if pd.notna(row['Importe Total']) else 0.0
         
         prod_data.append([
             Paragraph(str(cant_val), estilo_td_center),
