@@ -10,14 +10,14 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 import streamlit as st
 
+# Configuración de la página de Streamlit
 st.set_page_config(page_title="Generador de Cotizaciones - Bruselas", layout="wide")
 
 st.title("📄 Generador de Cotizaciones - BRUSELAS GROUP EIRL")
 st.markdown("---")
 
-# --- GESTIÓN DE CORRELATIVO ---
+# --- GESTIÓN DE CORRELATIVO PERSISTENTE ---
 ARCHIVO_CONTADOR = "contador.txt"
-CORRELATIVO_INICIAL = 5960
 
 
 def obtener_correlativo_actual() -> int:
@@ -26,22 +26,17 @@ def obtener_correlativo_actual() -> int:
             with open(ARCHIVO_CONTADOR, "r", encoding="utf-8") as f:
                 return int(f.read().strip())
         except (ValueError, OSError):
-            return CORRELATIVO_INICIAL
-    return CORRELATIVO_INICIAL
-
-
-def guardar_correlativo(valor: int) -> None:
-    try:
-        with open(ARCHIVO_CONTADOR, "w", encoding="utf-8") as f:
-            f.write(str(valor))
-    except OSError:
-        pass
+            return 5960
+    return 5960
 
 
 def incrementar_y_guardar_correlativo() -> int:
     nuevo = obtener_correlativo_actual() + 1
-    guardar_correlativo(nuevo)
-    st.session_state.nro_secuencial = nuevo
+    try:
+        with open(ARCHIVO_CONTADOR, "w", encoding="utf-8") as f:
+            f.write(str(nuevo))
+    except OSError:
+        pass
     return nuevo
 
 
@@ -55,20 +50,16 @@ if "cliente_input" not in st.session_state:
 if "direccion_input" not in st.session_state:
     st.session_state.direccion_input = "CALLE TACNA Nº 769 - OTUZCO - LA LIBERTAD"
 
-if "pdf_cache" not in st.session_state:
-    st.session_state.pdf_cache = None
-if "pdf_numero_generado" not in st.session_state:
-    st.session_state.pdf_numero_generado = None
 
-
-def _bloque_letras_0_999(n: int) -> str:
+# --- FUNCIÓN PARA CONVERTIR NÚMEROS A LETRAS ---
+def _bloque_0_999(n: int) -> str:
     unidades = ("", "UN", "DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE")
     decenas = ("", "DIEZ", "VEINTE", "TREINTA", "CUARENTA", "CINCUENTA", "SESENTA", "SETENTA", "OCHENTA", "NOVENTA")
-    especiales_10_19 = (
+    diez_a_diecinueve = (
         "DIEZ", "ONCE", "DOCE", "TRECE", "CATORCE", "QUINCE",
         "DIECISEIS", "DIECISIETE", "DIECIOCHO", "DIECINUEVE",
     )
-    especiales_21_29 = (
+    veintis = (
         "VEINTIUN", "VEINTIDOS", "VEINTITRES", "VEINTICUATRO", "VEINTICINCO",
         "VEINTISEIS", "VEINTISIETE", "VEINTIOCHO", "VEINTINUEVE",
     )
@@ -83,35 +74,32 @@ def _bloque_letras_0_999(n: int) -> str:
         return "CIEN"
 
     c = n // 100
-    resto = n % 100
+    r = n % 100
     partes = []
-
     if c > 0:
         partes.append(centenas[c])
-
-    if 10 <= resto <= 19:
-        partes.append(especiales_10_19[resto - 10])
-    elif 21 <= resto <= 29:
-        partes.append(especiales_21_29[resto - 21])
+    if 10 <= r <= 19:
+        partes.append(diez_a_diecinueve[r - 10])
+    elif 21 <= r <= 29:
+        partes.append(veintis[r - 21])
     else:
-        d = resto // 10
-        u = resto % 10
+        d = r // 10
+        u = r % 10
         if d > 0:
             partes.append(decenas[d])
         if u > 0:
             partes.append(unidades[u])
-
     return " ".join(partes)
 
 
 def numero_a_letras(monto: float) -> str:
     try:
-        total_centavos = int(round(float(monto) * 100))
+        centavos_totales = int(round(float(monto) * 100))
     except (TypeError, ValueError):
         return "VALOR INVÁLIDO"
 
-    parte_entera = total_centavos // 100
-    parte_decimal = total_centavos % 100
+    parte_entera = centavos_totales // 100
+    parte_decimal = centavos_totales % 100
 
     if parte_entera == 0:
         texto_enteras = "CERO"
@@ -119,21 +107,19 @@ def numero_a_letras(monto: float) -> str:
         millones = parte_entera // 1_000_000
         miles = (parte_entera % 1_000_000) // 1000
         cientos = parte_entera % 1000
-
         bloques = []
         if millones > 0:
-            bloques.append("UN MILLON" if millones == 1 else f"{_bloque_letras_0_999(millones)} MILLONES")
+            bloques.append("UN MILLON" if millones == 1 else f"{_bloque_0_999(millones)} MILLONES")
         if miles > 0:
-            bloques.append("MIL" if miles == 1 else f"{_bloque_letras_0_999(miles)} MIL")
+            bloques.append("MIL" if miles == 1 else f"{_bloque_0_999(miles)} MIL")
         if cientos > 0:
-            bloques.append(_bloque_letras_0_999(cientos))
-
+            bloques.append(_bloque_0_999(cientos))
         texto_enteras = " ".join(bloques)
 
     return f"{texto_enteras} CON {parte_decimal:02d}/100 SOLES"
 
 
-# --- SECCIÓN 1: DATOS GENERALES ---
+# --- SECCIÓN 1: DATOS GENERALES Y ACCESO RUC SUNAT ---
 st.subheader("1. Información del Cliente y Cotización")
 
 st.markdown("##### 🔍 Asistente de Consulta RUC (SUNAT)")
@@ -149,7 +135,7 @@ with col_s1:
         unsafe_allow_html=True,
     )
 with col_s2:
-    st.info("💡 Consulta el RUC en SUNAT, copia los datos y pégalos abajo.")
+    st.info("💡 Consejo: Consulta el RUC en SUNAT, copia los datos y pégalos abajo para llenar el formulario automáticamente.")
 
 st.markdown("---")
 
@@ -268,7 +254,7 @@ def _preparar_marca_agua() -> str | None:
     try:
         img = PILImage.open("logo.png").convert("RGBA")
         r, g, b, a = img.split()
-        a = a.point(lambda x: int(x * 0.08))
+        a = a.point(lambda x: int(x * 0.06))
         img = PILImage.merge("RGBA", (r, g, b, a))
         ruta = f"temp_watermark_{uuid.uuid4().hex}.png"
         img.save(ruta)
@@ -282,12 +268,10 @@ def _preparar_sello() -> str | None:
         return None
     try:
         img = PILImage.open("sello.png").convert("RGBA")
-        pixels = []
-        for r, g, b, a in img.getdata():
-            if r > 225 and g > 225 and b > 225:
-                pixels.append((255, 255, 255, 0))
-            else:
-                pixels.append((r, g, b, a))
+        pixels = [
+            (255, 255, 255, 0) if (r > 225 and g > 225 and b > 225) else (r, g, b, a)
+            for r, g, b, a in img.getdata()
+        ]
         img.putdata(pixels)
         bbox = img.getbbox()
         if bbox:
@@ -307,7 +291,7 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
         rightMargin=30,
         leftMargin=30,
         topMargin=85,
-        bottomMargin=255,
+        bottomMargin=215,
     )
     elements = []
 
@@ -317,7 +301,7 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
         "BlancoCentrado",
         parent=styles["Normal"],
         fontSize=9,
-        leading=13,
+        leading=14,
         fontName="Helvetica-Bold",
         textColor=colors.white,
         alignment=1,
@@ -332,7 +316,7 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
     elements.append(
         Paragraph(
             "<b>BRUSELAS GROUP EIRL</b>",
-            ParagraphStyle("EmpresaGigante", fontSize=30, leading=34, textColor=colors.HexColor("#003366"), fontName="Helvetica-Bold"),
+            ParagraphStyle("EmpresaGigante", fontSize=32, leading=36, textColor=colors.HexColor("#003366"), fontName="Helvetica-Bold"),
         )
     )
     elements.append(Spacer(1, 4))
@@ -378,18 +362,15 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
     col_widths = [40, 60, 192, 55, 55, 65, 85]
 
     for _, row in df_limpio.iterrows():
-        cant_val = int(row["Cantidad"])
-        pu_val = float(row["P.U. (Inc. IGV)"])
-        imp_val = float(row["Importe Total"])
         prod_data.append(
             [
-                Paragraph(str(cant_val), estilo_td_center),
+                Paragraph(str(int(row["Cantidad"])), estilo_td_center),
                 Paragraph(str(row["Código"]) if pd.notna(row["Código"]) else "", estilo_td_center),
                 Paragraph(str(row["Descripción"]) if pd.notna(row["Descripción"]) else "", estilo_td_left),
                 Paragraph(str(row["Marca"]) if pd.notna(row["Marca"]) else "", estilo_td_center),
                 Paragraph(str(row["Plazo Entrega"]) if pd.notna(row["Plazo Entrega"]) else "", estilo_td_center),
-                Paragraph(f"S/ {pu_val:,.2f}", estilo_td_right),
-                Paragraph(f"S/ {imp_val:,.2f}", estilo_td_right),
+                Paragraph(f"S/ {float(row['P.U. (Inc. IGV)']):,.2f}", estilo_td_right),
+                Paragraph(f"S/ {float(row['Importe Total']):,.2f}", estilo_td_right),
             ]
         )
 
@@ -415,11 +396,10 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
 
     def on_page(canvas, doc_obj):
         canvas.saveState()
-
-        # Fondo y franjas superiores/inferiores
         canvas.setFillColor(colors.HexColor("#F2F6F9"))
         canvas.rect(0, 0, 612, 792, fill=1, stroke=0)
 
+        # Encabezado superior
         canvas.setFillColor(colors.HexColor("#003366"))
         canvas.rect(0, 721, 612, 71, fill=1, stroke=0)
         canvas.setFillColor(colors.white)
@@ -431,6 +411,7 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
             582, 755, "■ f: /BruselasGroup   |   ■ WA: +51 917 386 419   |   ■ IG: @BruselasGroup   |   ■ TK: @BruselasEIRL"
         )
 
+        # Pie de página
         canvas.setFillColor(colors.HexColor("#003366"))
         canvas.rect(0, 0, 612, 35, fill=1, stroke=0)
         canvas.setFillColor(colors.white)
@@ -439,19 +420,19 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
             306, 13, "CAL. FRANCISCO VIDAL DE LAOS NRO. 686 URB. LA VIÑA LIMA - LIMA - SAN LUIS - 917386419 - www.ventasschag.com"
         )
 
-        # Marca de agua centrada y suave
+        # Marca de agua tenue detrás del cuerpo
         if watermark_path and os.path.exists(watermark_path):
             try:
-                canvas.drawImage(watermark_path, 136, 330, width=340, height=240, mask="auto", preserveAspectRatio=True)
+                canvas.drawImage(watermark_path, 146, 265, width=320, height=220, mask="auto", preserveAspectRatio=True)
             except Exception:
                 pass
 
-        # --- BLOQUE 1: CONDICIONES (IZQ) + TOTALES (DER) ---
+        # Condiciones (izquierda) + Totales (derecha)
         estilo_c_label = ParagraphStyle("CL", fontName="Helvetica-BoldOblique", fontSize=7, leading=10)
         estilo_c_val = ParagraphStyle("CV", fontName="Helvetica-Oblique", fontSize=7, leading=10)
-        estilo_tot_lbl = ParagraphStyle("TL", fontName="Helvetica-Bold", fontSize=8.5, leading=11, textColor=colors.white)
-        estilo_tot_val = ParagraphStyle("TV", fontName="Helvetica-Bold", fontSize=8.5, leading=11, alignment=2)
         estilo_letras = ParagraphStyle("LC", fontName="Helvetica-Oblique", fontSize=8.5, leading=11)
+        estilo_tot_lbl = ParagraphStyle("TL", fontName="Helvetica-Bold", fontSize=9, leading=12, textColor=colors.white)
+        estilo_tot_val = ParagraphStyle("TV", fontName="Helvetica-Bold", fontSize=9, leading=12, alignment=2)
 
         cond_rows = [
             [Paragraph("TIEMPO ENTREGA", estilo_c_label), Paragraph(f": {tiempo_entrega}", estilo_c_val)],
@@ -462,7 +443,7 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
             [Paragraph("GARANTÍA", estilo_c_label), Paragraph(f": {garantia}", estilo_c_val)],
             [Paragraph("EJECUTIVO DE VENTAS", estilo_c_label), Paragraph(f": {ejecutivo}", estilo_c_val)],
         ]
-        t_cond_pdf = Table(cond_rows, colWidths=[115, 195])
+        t_cond_pdf = Table(cond_rows, colWidths=[115, 200])
         t_cond_pdf.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
 
         tot_rows = [
@@ -482,40 +463,40 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
             )
         )
 
-        # Fila superior: Condiciones + Totales en y=155
-        master_top = Table([[t_cond_pdf, t_tot_pdf]], colWidths=[330, 222])
-        master_top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
-        master_top.wrapOn(canvas, 552, 100)
-        master_top.drawOn(canvas, 30, 152)
+        master_top_row = Table([[t_cond_pdf, t_tot_pdf]], colWidths=[330, 222])
+        master_top_row.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        master_top_row.wrapOn(canvas, 552, 110)
+        master_top_row.drawOn(canvas, 30, 125)
 
-        # --- BLOQUE 2: SELLO Y FIRMA (DERECHA, SIN TOCAR TOTALES NI SON) ---
+        # Sello y firma en la franja inferior derecha sin invadir totales ni SON
         if sello_path_proc and os.path.exists(sello_path_proc):
             try:
-                canvas.drawImage(sello_path_proc, 385, 104, width=165, height=44, mask="auto", preserveAspectRatio=True)
+                canvas.drawImage(sello_path_proc, 385, 78, width=165, height=42, mask="auto", preserveAspectRatio=True)
             except Exception:
                 pass
 
         canvas.setStrokeColor(colors.HexColor("#003366"))
-        canvas.setLineWidth(0.6)
-        canvas.line(360, 101, 582, 101)
+        canvas.setLineWidth(0.5)
+        canvas.line(365, 75, 582, 75)
         canvas.setFillColor(colors.HexColor("#003366"))
         canvas.setFont("Helvetica-Bold", 7.5)
-        canvas.drawCentredString(471, 91, "BRUSELAS GROUP EIRL - RUC: 20611576456")
+        canvas.drawCentredString(473, 66, "BRUSELAS GROUP EIRL - RUC: 20611576456")
 
-        # --- BLOQUE 3: CUADRO SON (POR ENCIMA DEL PIE AZUL DE 35PT) ---
-        t_let = Table([[Paragraph(f"<b>SON:</b> &nbsp; {monto_en_letras}", estilo_letras)]], colWidths=[552])
-        t_let.setStyle(
+        # Cuadro SON
+        t_let_pdf = Table([[Paragraph(f"<b>SON:</b> &nbsp; {monto_en_letras}", estilo_letras)]], colWidths=[552])
+        t_let_pdf.setStyle(
             TableStyle(
                 [
-                    ("BOX", (0, 0), (-1, -1), 0.6, colors.HexColor("#666666")),
-                    ("BACKGROUND", (0, 0), (-1, -1), colors.white),
-                    ("TOPPADDING", (0, 0), (-1, -1), 5),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#666666")),
+                    ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F9F9F9")),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
                 ]
             )
         )
-        t_let.wrapOn(canvas, 552, 28)
-        t_let.drawOn(canvas, 30, 48)
+        t_let_pdf.wrapOn(canvas, 552, 28)
+        t_let_pdf.drawOn(canvas, 30, 42)
 
         canvas.restoreState()
 
@@ -534,26 +515,22 @@ def generar_pdf(nro_cotiz_str: str) -> io.BytesIO:
 
 
 st.markdown("---")
-col_b1, col_b2, col_b3 = st.columns(3)
+
+nro_cotizacion_actual = f"000-{st.session_state.nro_secuencial}"
+col_b1, col_b2 = st.columns(2)
 
 with col_b1:
-    if st.button("🧾 Generar PDF con este Correlativo", type="primary"):
-        st.session_state.pdf_cache = generar_pdf(nro_cotizacion_actual).getvalue()
-        st.session_state.pdf_numero_generado = st.session_state.nro_secuencial
+    pdf_file = generar_pdf(nro_cotizacion_actual)
+    st.download_button(
+        label="📥 Descargar Cotización en PDF",
+        data=pdf_file,
+        file_name=f"Cotizacion_{st.session_state.nro_secuencial}.pdf",
+        mime="application/pdf",
+        type="primary",
+    )
 
 with col_b2:
-    if st.session_state.pdf_cache is not None:
-        num_pdf = st.session_state.pdf_numero_generado
-        st.download_button(
-            label=f"📥 Descargar Cotización 000-{num_pdf}.pdf",
-            data=st.session_state.pdf_cache,
-            file_name=f"Cotizacion_{num_pdf}.pdf",
-            mime="application/pdf",
-        )
-
-with col_b3:
-    if st.button("🔄 Avanzar Siguiente N° de Cotización"):
-        incrementar_y_guardar_correlativo()
-        st.session_state.pdf_cache = None
-        st.session_state.pdf_numero_generado = None
+    if st.button("🔄 Avanzar a Siguiente N° de Cotización"):
+        st.session_state.nro_secuencial = incrementar_y_guardar_correlativo()
+        st.success(f"Correlativo actualizado a 000-{st.session_state.nro_secuencial}")
         st.rerun()
